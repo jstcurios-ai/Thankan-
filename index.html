@@ -75,7 +75,7 @@
     signInWithEmailAndPassword, updateProfile, signOut
   } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
   import {
-    getDatabase, ref, push, query, limitToLast, onChildAdded, serverTimestamp
+   getDatabase, ref, push, query, limitToLast, onChildAdded, serverTimestamp, set, onValue
   } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
   // Replace every placeholder with the values from Firebase Project settings.
@@ -156,23 +156,91 @@
   });
 
   function enterChat(user) {
-    $("authPanel").style.display = "none";
-    $("chatPanel").style.display = "flex";
-    $("welcome").textContent = "Signed in as " + (user.displayName || user.email);
-    statusEl.textContent = "Connected";
-    const list = $("messages"); list.innerHTML = "";
-    if (stopMessages) stopMessages();
-    const messagesRef = query(ref(db, "rooms/thankans-territory/messages"), limitToLast(100));
-    stopMessages = onChildAdded(messagesRef, snap => {
-      const m = snap.val() || {};
-      const item = document.createElement("div");
-      item.className = "msg" + (m.uid === user.uid ? " mine" : "");
-      const meta = document.createElement("div"); meta.className = "meta";
-      meta.textContent = (m.name || "Member") + " · " + (m.timestamp ? new Date(m.timestamp).toLocaleString() : "just now");
-      const body = document.createElement("div"); body.className = "body"; body.textContent = m.text || "";
-      item.append(meta, body); list.appendChild(item); list.scrollTop = list.scrollHeight;
-    }, err => { chatNotice.textContent = "Can't load messages: " + showError(err); });
+  $("authPanel").style.display = "none";
+  $("chatPanel").style.display = "flex";
+  $("welcome").textContent = "Signed in as " + (user.displayName || user.email);
+  statusEl.textContent = "Connected";
+
+  const list = $("messages");
+  list.innerHTML = "";
+
+  if (stopMessages) stopMessages();
+
+  let allReads = {};
+
+  function refreshSeen() {
+    list.querySelectorAll(".msg.mine").forEach(item => {
+      const entries = Object.values(allReads[item.dataset.messageId] || {});
+      const names = [...new Set(entries.map(x => x.name).filter(Boolean))];
+      const seen = item.querySelector(".seen");
+
+      seen.textContent = names.length
+        ? "Seen by " + names.join(", ")
+        : "";
+    });
   }
+
+  const stopReadListener = onValue(
+    ref(db, "rooms/thankans-territory/reads"),
+    snap => {
+      allReads = snap.val() || {};
+      refreshSeen();
+    },
+    err => {
+      chatNotice.textContent = "Seen status unavailable: " + showError(err);
+    }
+  );
+
+  const messagesRef = query(
+    ref(db, "rooms/thankans-territory/messages"),
+    limitToLast(100)
+  );
+
+  const stopMessageListener = onChildAdded(messagesRef, snap => {
+    const m = snap.val() || {};
+    const item = document.createElement("div");
+
+    item.className = "msg" + (m.uid === user.uid ? " mine" : "");
+    item.dataset.messageId = snap.key;
+
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.textContent = (m.name || "Member") + " · " +
+      (m.timestamp ? new Date(m.timestamp).toLocaleString() : "just now");
+
+    const body = document.createElement("div");
+    body.className = "body";
+    body.textContent = m.text || "";
+
+    item.append(meta, body);
+
+    if (m.uid === user.uid) {
+      const seen = document.createElement("div");
+      seen.className = "seen";
+      item.appendChild(seen);
+    }
+
+    list.appendChild(item);
+    list.scrollTop = list.scrollHeight;
+    refreshSeen();
+
+    if (m.uid !== user.uid) {
+      set(ref(db, "rooms/thankans-territory/reads/" + snap.key + "/" + user.uid), {
+        name: user.displayName || user.email.split("@")[0],
+        timestamp: Date.now()
+      }).catch(err => {
+        chatNotice.textContent = "Couldn't update seen status: " + showError(err);
+      });
+    }
+  }, err => {
+    chatNotice.textContent = "Can't load messages: " + showError(err);
+  });
+
+  stopMessages = () => {
+    stopMessageListener();
+    stopReadListener();
+  };
+}
 
   $("messageForm").addEventListener("submit", async e => {
     e.preventDefault();
