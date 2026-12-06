@@ -176,6 +176,75 @@
       .auth{margin-top:28px}
       .msg{max-width:90%}
     }
+   /* USER PROFILE */
+
+.profile-card {
+  background: #111d2d;
+  border: 1px solid #263e5c;
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.profile-top {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.avatar {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #176fc9;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 23px;
+  font-weight: bold;
+  flex-shrink: 0;
+}
+
+.profile-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-info strong {
+  font-size: 17px;
+}
+
+.profile-info span {
+  color: #83bdff;
+  font-size: 13px;
+}
+
+#profileBio {
+  color: #b9c8da;
+  font-size: 14px;
+  margin: 13px 0 0;
+  overflow-wrap: anywhere;
+}
+
+.profile-editor {
+  display: none;
+  background: #111722;
+  border: 1px solid #263244;
+  border-radius: 18px;
+  padding: 16px;
+  margin-bottom: 18px;
+}
+
+.profile-editor h3 {
+  margin: 0 0 15px;
+}
+
+.profile-editor .primary {
+  margin-bottom: 10px;
+}
   </style>
 </head>
 
@@ -224,10 +293,51 @@
 
   <section class="chat" id="chatPanel">
 
-    <div class="chatbar">
-      <strong id="welcome"></strong>
-      <button class="small" id="signOut" type="button">Sign out</button>
+   <!-- User Profile -->
+<div class="profile-card" id="profileCard">
+
+  <div class="profile-top">
+    <div class="avatar" id="profileAvatar">?</div>
+
+    <div class="profile-info">
+      <strong id="profileName">Loading...</strong>
+      <span id="profileUsername">@username</span>
     </div>
+
+    <button class="small" id="editProfile" type="button">
+      Edit
+    </button>
+  </div>
+
+  <p id="profileBio">No bio yet.</p>
+
+</div>
+
+<!-- Edit Profile -->
+<div class="profile-editor" id="profileEditor">
+
+  <h3>Edit your profile</h3>
+
+  <input id="profileNameInput"
+    maxlength="24" placeholder="Display name">
+
+  <input id="profileUsernameInput"
+    maxlength="20" placeholder="Username">
+
+  <input id="profileBioInput"
+    maxlength="120" placeholder="About you">
+
+  <button class="primary" id="saveProfile" type="button">
+    Save Profile
+  </button>
+
+  <button class="small" id="cancelProfile" type="button">
+    Cancel
+  </button>
+
+  <div id="profileNotice" class="hint"></div>
+
+</div>
 
     <div id="messages" aria-live="polite"></div>
 
