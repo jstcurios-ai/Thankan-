@@ -176,75 +176,6 @@
       .auth{margin-top:28px}
       .msg{max-width:90%}
     }
-   /* USER PROFILE */
-
-.profile-card {
-  background: #111d2d;
-  border: 1px solid #263e5c;
-  border-radius: 18px;
-  padding: 16px;
-  margin-bottom: 18px;
-}
-
-.profile-top {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.avatar {
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  background: #176fc9;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 23px;
-  font-weight: bold;
-  flex-shrink: 0;
-}
-
-.profile-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-.profile-info strong {
-  font-size: 17px;
-}
-
-.profile-info span {
-  color: #83bdff;
-  font-size: 13px;
-}
-
-#profileBio {
-  color: #b9c8da;
-  font-size: 14px;
-  margin: 13px 0 0;
-  overflow-wrap: anywhere;
-}
-
-.profile-editor {
-  display: none;
-  background: #111722;
-  border: 1px solid #263244;
-  border-radius: 18px;
-  padding: 16px;
-  margin-bottom: 18px;
-}
-
-.profile-editor h3 {
-  margin: 0 0 15px;
-}
-
-.profile-editor .primary {
-  margin-bottom: 10px;
-}
   </style>
 </head>
 
@@ -293,51 +224,10 @@
 
   <section class="chat" id="chatPanel">
 
-   <!-- User Profile -->
-<div class="profile-card" id="profileCard">
-
-  <div class="profile-top">
-    <div class="avatar" id="profileAvatar">?</div>
-
-    <div class="profile-info">
-      <strong id="profileName">Loading...</strong>
-      <span id="profileUsername">@username</span>
+    <div class="chatbar">
+      <strong id="welcome"></strong>
+      <button class="small" id="signOut" type="button">Sign out</button>
     </div>
-
-    <button class="small" id="editProfile" type="button">
-      Edit
-    </button>
-  </div>
-
-  <p id="profileBio">No bio yet.</p>
-
-</div>
-
-<!-- Edit Profile -->
-<div class="profile-editor" id="profileEditor">
-
-  <h3>Edit your profile</h3>
-
-  <input id="profileNameInput"
-    maxlength="24" placeholder="Display name">
-
-  <input id="profileUsernameInput"
-    maxlength="20" placeholder="Username">
-
-  <input id="profileBioInput"
-    maxlength="120" placeholder="About you">
-
-  <button class="primary" id="saveProfile" type="button">
-    Save Profile
-  </button>
-
-  <button class="small" id="cancelProfile" type="button">
-    Cancel
-  </button>
-
-  <div id="profileNotice" class="hint"></div>
-
-</div>
 
     <div id="messages" aria-live="polite"></div>
 
@@ -378,11 +268,10 @@
     "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
 
   import {
-  getDatabase, ref, push, query, limitToLast,
-  onChildAdded, serverTimestamp, set, onValue,
-  get, runTransaction, remove
-} from
-  "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+    getDatabase, ref, push, query, limitToLast,
+    onChildAdded, serverTimestamp, set, onValue
+  } from
+    "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
 
   const firebaseConfig = {
@@ -592,173 +481,6 @@
       "Original message isn't currently in the loaded message history.";
   }
 
-// USER PROFILE SYSTEM
-
-async function loadProfile(user) {
-  try {
-    const snapshot = await get(ref(db, "profiles/" + user.uid));
-
-    const profile = snapshot.val() || {
-      name: user.displayName || user.email.split("@")[0],
-      username: user.uid.slice(0, 8).toLowerCase(),
-      bio: ""
-    };
-
-    $("profileName").textContent = profile.name;
-    $("profileUsername").textContent = "@" + profile.username;
-    $("profileBio").textContent = profile.bio || "No bio yet.";
-    $("profileAvatar").textContent =
-      (profile.name || "?").charAt(0).toUpperCase();
-
-  } catch (err) {
-    $("profileNotice").textContent =
-      "Couldn't load profile: " + showError(err);
-  }
-}
-
-
-// Open profile editor
-
-$("editProfile").addEventListener("click", async () => {
-  try {
-    const snapshot = await get(
-      ref(db, "profiles/" + currentUser.uid)
-    );
-
-    const profile = snapshot.val() || {
-      name: currentUser.displayName || "",
-      username: currentUser.uid.slice(0, 8).toLowerCase(),
-      bio: ""
-    };
-
-    $("profileNameInput").value = profile.name || "";
-    $("profileUsernameInput").value = profile.username || "";
-    $("profileBioInput").value = profile.bio || "";
-
-    $("profileEditor").style.display = "block";
-    $("profileNotice").textContent = "";
-
-  } catch (err) {
-    $("profileNotice").textContent = showError(err);
-  }
-});
-
-
-// Cancel editing
-
-$("cancelProfile").addEventListener("click", () => {
-  $("profileEditor").style.display = "none";
-});
-
-
-// Save profile
-
-$("saveProfile").addEventListener("click", async () => {
-  const user = currentUser;
-
-  if (!user) return;
-
-  const name = $("profileNameInput").value.trim();
-  const username =
-    $("profileUsernameInput").value.trim().toLowerCase();
-  const bio = $("profileBioInput").value.trim();
-
-  if (!name || name.length > 24) {
-    $("profileNotice").textContent =
-      "Enter a name between 1 and 24 characters.";
-    return;
-  }
-
-  if (!/^[a-z0-9_]{3,20}$/.test(username)) {
-    $("profileNotice").textContent =
-      "Username must be 3–20 characters using letters, numbers or underscores.";
-    return;
-  }
-
-  try {
-    $("saveProfile").disabled = true;
-    $("profileNotice").textContent = "Saving...";
-
-    const profileRef = ref(db, "profiles/" + user.uid);
-    const oldSnapshot = await get(profileRef);
-    const oldProfile = oldSnapshot.val() || {};
-
-    // Reserve username
-
-    const usernameRef = ref(db, "usernames/" + username);
-
-    const result = await runTransaction(
-      usernameRef,
-      current => {
-        if (current === null || current === user.uid) {
-          return user.uid;
-        }
-
-        return;
-      }
-    );
-
-    if (!result.committed) {
-      throw new Error("That username is already taken.");
-    }
-
-    try {
-      await set(profileRef, {
-        uid: user.uid,
-        name: name,
-        username: username,
-        bio: bio,
-        updatedAt: Date.now()
-      });
-
-      await updateProfile(user, {
-        displayName: name
-      });
-
-      // Release previous username
-
-      if (oldProfile.username &&
-          oldProfile.username !== username) {
-
-        await runTransaction(
-          ref(db, "usernames/" + oldProfile.username),
-          current => current === user.uid ? null : current
-        );
-      }
-
-      $("profileName").textContent = name;
-      $("profileUsername").textContent = "@" + username;
-      $("profileBio").textContent = bio || "No bio yet.";
-      $("profileAvatar").textContent =
-        name.charAt(0).toUpperCase();
-
-      $("welcome").textContent = "Signed in as " + name;
-      loadProfile(user);
-
-      $("profileEditor").style.display = "none";
-      $("profileNotice").textContent = "";
-
-    } catch (err) {
-      // Release newly reserved username if saving fails
-
-      if (oldProfile.username !== username) {
-        await runTransaction(usernameRef, current =>
-          current === user.uid ? null : current
-        );
-      }
-
-      throw err;
-    }
-
-  } catch (err) {
-    $("profileNotice").textContent =
-      err.message || showError(err);
-
-  } finally {
-    $("saveProfile").disabled = false;
-  }
-});
-
 
   // Enter chat
 
@@ -769,8 +491,6 @@ $("saveProfile").addEventListener("click", async () => {
 
     $("welcome").textContent =
       "Signed in as " + (user.displayName || user.email);
-
-    loadProfile(user);
 
     statusEl.textContent = "Connected";
 
