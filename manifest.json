@@ -1,0 +1,9 @@
+{
+  "name": "Thankan's Territory",
+  "short_name": "Thankan's Territory",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#05070b",
+  "theme_color": "#05070b",
+  "description": "A live group chat for everyone."
+}

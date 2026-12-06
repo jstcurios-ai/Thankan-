@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#05070b">
+  <meta name="description" content="Thankan's Territory — a live group chat.">
+  <link rel="manifest" href="./manifest.json">
+  <title>Thankan's Territory 🗿</title>
+  <style>
+    :root{color-scheme:dark;--bg:#05070b;--panel:#111722;--line:#263244;--blue:#318df0;--muted:#9ba7b8}
+    *{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f7f9fc;font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+    .wrap{max-width:850px;margin:auto;min-height:100vh;display:flex;flex-direction:column;padding:22px 16px}
+    header{padding:12px 4px 18px;border-bottom:1px solid var(--line)}
+    h1{font-size:clamp(25px,5vw,34px);margin:0 0 5px}header p{margin:0;color:var(--muted)}
+    #status{padding:12px 4px;color:var(--muted);border-bottom:1px solid var(--line);font-size:14px}
+    .auth,.chat{width:100%;max-width:560px;margin:38px auto 0}
+    h2{font-size:25px;margin:0 0 20px}
+    input,button{font:inherit;border:0;border-radius:16px;padding:16px}
+    input{width:100%;background:#20242b;color:white;outline:1px solid transparent;margin:0 0 14px}
+    input:focus{outline-color:var(--blue)}
+    button{cursor:pointer;font-weight:650}
+    .primary{width:100%;background:var(--blue);color:white}
+    .switch{margin-top:16px;text-align:center;color:var(--muted);font-size:14px}
+    .switch button{background:none;color:#72b4ff;padding:4px}
+    .hint{color:var(--muted);font-size:13px;line-height:1.5}
+    .chat{max-width:none;margin:20px auto 0;display:none;flex:1;min-height:0;flex-direction:column}
+    .chatbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+    .chatbar strong{overflow-wrap:anywhere}.small{background:#202b3a;color:#dceaff;padding:10px 13px;border-radius:12px}
+    #messages{flex:1;min-height:260px;max-height:60vh;overflow-y:auto;display:flex;flex-direction:column;gap:10px;padding:8px 2px 18px}
+    .msg{max-width:min(82%,620px);padding:11px 14px;border-radius:17px;background:#20242b;overflow-wrap:anywhere;align-self:flex-start}
+    .msg.mine{background:#176fc9;align-self:flex-end}.meta{font-size:12px;opacity:.75;margin-bottom:4px}.body{white-space:pre-wrap}
+    .composer{display:flex;gap:9px;padding-top:12px;border-top:1px solid var(--line)}
+    .composer input{margin:0;flex:1;min-width:0}.composer button{background:var(--blue);color:white;padding:0 22px}
+    #notice{color:#ffb4a9;min-height:22px;margin:8px 0}
+    @media(max-width:520px){.wrap{padding:16px 14px}.auth{margin-top:28px}.msg{max-width:90%}}
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Thankan's Territory 🗿</h1>
+    <p>Shasin • Arush • Tej • Everyone</p>
+  </header>
+  <div id="status">Connecting…</div>
+
+  <section class="auth" id="authPanel">
+    <h2 id="authTitle">Create your account</h2>
+    <form id="authForm">
+      <input id="displayName" maxlength="24" placeholder="Your name" autocomplete="nickname" required>
+      <input id="email" type="email" placeholder="Your email" autocomplete="email" required>
+      <input id="password" type="password" minlength="6" placeholder="Password (at least 6 characters)" autocomplete="new-password" required>
+      <button class="primary" id="authSubmit" type="submit">Create account</button>
+    </form>
+    <div class="switch"><span id="switchText">Already have an account?</span> <button id="switchMode" type="button">Sign in</button></div>
+    <p class="hint">Anyone can create an account and join this shared chat. Please use a name others will recognize. Keep your password private.</p>
+    <div id="notice" role="status"></div>
+  </section>
+
+  <section class="chat" id="chatPanel">
+    <div class="chatbar"><strong id="welcome"></strong><button class="small" id="signOut" type="button">Sign out</button></div>
+    <div id="messages" aria-live="polite"></div>
+    <form class="composer" id="messageForm">
+      <input id="messageInput" maxlength="1000" placeholder="Write a message…" autocomplete="off" required>
+      <button type="submit">Send</button>
+    </form>
+    <div id="chatNotice" class="hint"></div>
+  </section>
+</div>
+
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-app.js";
+  import {
+    getAuth, onAuthStateChanged, createUserWithEmailAndPassword,
+    signInWithEmailAndPassword, updateProfile, signOut
+  } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-auth.js";
+  import {
+    getDatabase, ref, push, query, limitToLast, onChildAdded, serverTimestamp
+  } from "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
+
+  // Replace every placeholder with the values from Firebase Project settings.
+  const firebaseConfig = {
+    apiKey: "PASTE_API_KEY",
+    authDomain: "PASTE_PROJECT_ID.firebaseapp.com",
+    databaseURL: "PASTE_DATABASE_URL",
+    projectId: "PASTE_PROJECT_ID",
+    appId: "PASTE_APP_ID"
+  };
+
+  const $ = id => document.getElementById(id);
+  const statusEl = $("status"), notice = $("notice"), chatNotice = $("chatNotice");
+  let app, auth, db, creating = true, stopMessages = null, currentUser = null;
+
+  function showError(err) {
+    const messages = {
+      "auth/email-already-in-use":"That email already has an account. Sign in instead.",
+      "auth/invalid-email":"Please enter a valid email address.",
+      "auth/weak-password":"Use a password with at least 6 characters.",
+      "auth/invalid-credential":"Email or password is incorrect.",
+      "auth/network-request-failed":"Network error. Check your internet connection."
+    };
+    return messages[err.code] || err.message || "Something went wrong.";
+  }
+
+  try {
+    if (firebaseConfig.apiKey.startsWith("PASTE_") || firebaseConfig.databaseURL === "PASTE_DATABASE_URL") {
+      statusEl.textContent = "Firebase setup required";
+      $("notice").textContent = "The website is published, but Firebase details have not been added yet.";
+    } else {
+      app = initializeApp(firebaseConfig);
+      auth = getAuth(app);
+      db = getDatabase(app);
+      statusEl.textContent = "Ready — sign in or create an account";
+      onAuthStateChanged(auth, user => {
+        currentUser = user;
+        if (user) enterChat(user); else {
+          if (stopMessages) stopMessages();
+          $("authPanel").style.display = "block";
+          $("chatPanel").style.display = "none";
+          statusEl.textContent = "Signed out";
+        }
+      });
+    }
+  } catch (e) {
+    statusEl.textContent = "Connection setup error";
+    notice.textContent = showError(e);
+  }
+
+  function setMode() {
+    $("authTitle").textContent = creating ? "Create your account" : "Sign in to your group";
+    $("authSubmit").textContent = creating ? "Create account" : "Sign in";
+    $("displayName").style.display = creating ? "block" : "none";
+    $("displayName").required = creating;
+    $("password").autocomplete = creating ? "new-password" : "current-password";
+    $("switchText").textContent = creating ? "Already have an account?" : "New here?";
+    $("switchMode").textContent = creating ? "Sign in" : "Create account";
+    notice.textContent = "";
+  }
+  $("switchMode").addEventListener("click", () => { creating = !creating; setMode(); });
+
+  $("authForm").addEventListener("submit", async e => {
+    e.preventDefault(); notice.textContent = "";
+    if (!auth) { notice.textContent = "Firebase is not configured yet. Follow the setup instructions first."; return; }
+    const email = $("email").value.trim(), password = $("password").value;
+    const name = $("displayName").value.trim();
+    try {
+      $("authSubmit").disabled = true;
+      if (creating) {
+        const cred = await createUserWithEmailAndPassword(auth, email, password);
+        await updateProfile(cred.user, { displayName: name });
+      } else {
+        await signInWithEmailAndPassword(auth, email, password);
+      }
+    } catch (err) { notice.textContent = showError(err); }
+    finally { $("authSubmit").disabled = false; }
+  });
+
+  function enterChat(user) {
+    $("authPanel").style.display = "none";
+    $("chatPanel").style.display = "flex";
+    $("welcome").textContent = "Signed in as " + (user.displayName || user.email);
+    statusEl.textContent = "Connected";
+    const list = $("messages"); list.innerHTML = "";
+    if (stopMessages) stopMessages();
+    const messagesRef = query(ref(db, "rooms/thankans-territory/messages"), limitToLast(100));
+    stopMessages = onChildAdded(messagesRef, snap => {
+      const m = snap.val() || {};
+      const item = document.createElement("div");
+      item.className = "msg" + (m.uid === user.uid ? " mine" : "");
+      const meta = document.createElement("div"); meta.className = "meta";
+      meta.textContent = (m.name || "Member") + " · " + (m.timestamp ? new Date(m.timestamp).toLocaleString() : "just now");
+      const body = document.createElement("div"); body.className = "body"; body.textContent = m.text || "";
+      item.append(meta, body); list.appendChild(item); list.scrollTop = list.scrollHeight;
+    }, err => { chatNotice.textContent = "Can't load messages: " + showError(err); });
+  }
+
+  $("messageForm").addEventListener("submit", async e => {
+    e.preventDefault();
+    const text = $("messageInput").value.trim();
+    if (!text || !currentUser) return;
+    try {
+      await push(ref(db, "rooms/thankans-territory/messages"), {
+        uid: currentUser.uid,
+        name: currentUser.displayName || currentUser.email.split("@")[0],
+        text,
+        timestamp: Date.now()
+      });
+      $("messageInput").value = "";
+      chatNotice.textContent = "";
+    } catch (err) { chatNotice.textContent = "Message not sent: " + showError(err); }
+  });
+
+  $("signOut").addEventListener("click", () => signOut(auth));
+  if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(()=>{}));
+</script>
+</body>
+</html>
