@@ -276,6 +276,12 @@
   } from
     "https://www.gstatic.com/firebasejs/11.10.0/firebase-database.js";
 
+  import {
+  getMessaging,
+  getToken,
+  isSupported
+} from "https://www.gstatic.com/firebasejs/11.10.0/firebase-messaging.js";
+
 
   const firebaseConfig = {
     apiKey: "AIzaSyDpNbDVTR7OnYtSLXdjUcOSnWCmPrLyHP4",
@@ -764,6 +770,80 @@
     });
   }
 
+
+const VAPID_KEY = "BIZo2eji_aChwPJTVLEXznCL0EKHq5zJbLq1aZRpgZC8hQrcdrLEII5-Lk_ngijS9dfHBS1Bf3D2OheeT5bOvV0";
+
+$("enableNotifications").addEventListener("click", async () => {
+  const button = $("enableNotifications");
+
+  try {
+    if (!currentUser || !app || !db) {
+      chatNotice.textContent = "Please sign in first.";
+      return;
+    }
+
+    if (!("Notification" in window) ||
+        !("serviceWorker" in navigator)) {
+      chatNotice.textContent = "Notifications aren't supported here.";
+      return;
+    }
+
+    if (!(await isSupported())) {
+      chatNotice.textContent = "Firebase Messaging isn't supported.";
+      return;
+    }
+
+    button.disabled = true;
+    button.textContent = "Enabling...";
+
+    const permission = await Notification.requestPermission();
+
+    if (permission !== "granted") {
+      chatNotice.textContent =
+        "Notification permission wasn't granted. Check iPhone Settings.";
+      return;
+    }
+
+    const registration =
+      await navigator.serviceWorker.register("./sw.js");
+
+    await navigator.serviceWorker.ready;
+
+    const messaging = getMessaging(app);
+
+    const token = await getToken(messaging, {
+      vapidKey: VAPID_KEY,
+      serviceWorkerRegistration: registration
+    });
+
+    if (!token) {
+      throw new Error("Firebase couldn't create a notification token.");
+    }
+
+    await set(
+      ref(db, "notificationTokens/" + currentUser.uid),
+      {
+        token: token,
+        updatedAt: Date.now()
+      }
+    );
+
+    button.textContent = "🔔 Notifications Enabled";
+    chatNotice.textContent =
+      "Notifications registered successfully!";
+
+  } catch (error) {
+    console.error(error);
+    chatNotice.textContent =
+      "Notification setup failed: " + error.message;
+    button.textContent = "🔔 Enable Notifications";
+
+  } finally {
+    button.disabled = false;
+  }
+});
+
+ 
 </script>
 </body>
 </html>
